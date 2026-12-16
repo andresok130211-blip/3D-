@@ -104,7 +104,8 @@ class MainActivity : Activity() {
                     val manifest = downloadText("https://raw.githubusercontent.com/andresok130211-blip/3D-/main/app/src/main/assets/version.json")
                     val remote = JSONObject(manifest)
                     val remoteVersion = remote.getString("version")
-                    val localVersion = JSONObject(File(appFolder, "version.json").readText()).getString("version")
+                    val versionFile = File(appFolder, "version.json")
+                    val localVersion = if (versionFile.exists()) JSONObject(versionFile.readText()).getString("version") else "0.0.0"
                     if (remoteVersion == localVersion) {
                         mainHandler.post { web.evaluateJavascript("window.onUpdateResult(true,'Установлена последняя версия')", null) }
                         return@Thread
