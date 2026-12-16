@@ -81,7 +81,7 @@ class MainActivity : Activity() {
                     val bytes = Base64.decode(base64, Base64.DEFAULT)
                     val values = ContentValues().apply {
                         put(MediaStore.Downloads.DISPLAY_NAME, name)
-                        put(MediaStore.Downloads.MIME_TYPE, "model/gltf-binary")
+                        put(MediaStore.Downloads.MIME_TYPE, if (name.endsWith(".json", true)) "application/json" else "model/gltf-binary")
                         put(MediaStore.Downloads.IS_PENDING, 1)
                     }
                     val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
