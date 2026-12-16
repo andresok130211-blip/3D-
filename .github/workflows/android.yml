@@ -32,7 +32,11 @@ jobs:
             find "$ANDROID_HOME/cmdline-tools" -maxdepth 3 -name sdkmanager -type f || true
             exit 1
           fi
-          yes | "$SDKMANAGER" --licenses
+
+          # sdkmanager closes stdin after accepting all licenses; tolerate
+          # the resulting SIGPIPE from yes, but never hide sdkmanager errors.
+          yes | "$SDKMANAGER" --licenses || [ "$?" -eq 141 ]
+
           "$SDKMANAGER" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
       - name: Set up Gradle
