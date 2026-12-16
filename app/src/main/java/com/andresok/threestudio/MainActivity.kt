@@ -44,8 +44,27 @@ class MainActivity : Activity() {
             override fun onShowFileChooser(view: WebView?, callback: ValueCallback<Array<Uri>>?, params: FileChooserParams?): Boolean {
                 fileCallback?.onReceiveValue(null)
                 fileCallback = callback
-                val intent = params?.createIntent() ?: Intent(Intent.ACTION_GET_CONTENT).apply { type = "*/*" }
-                startActivityForResult(intent, 41)
+                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "*/*"
+                    putExtra(Intent.EXTRA_MIME_TYPES, arrayOf(
+                        "model/gltf-binary",
+                        "model/gltf+json",
+                        "application/octet-stream",
+                        "application/json",
+                        "*/*"
+                    ))
+                    putExtra(Intent.EXTRA_ALLOW_MULTIPLE, false)
+                }
+                try {
+                    startActivityForResult(intent, 41)
+                } catch (e: Exception) {
+                    val fallback = Intent(Intent.ACTION_GET_CONTENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = "*/*"
+                    }
+                    startActivityForResult(fallback, 41)
+                }
                 return true
             }
             override fun onConsoleMessage(message: android.webkit.ConsoleMessage): Boolean {
@@ -149,7 +168,8 @@ class MainActivity : Activity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == 41) {
-            val result = if (resultCode == RESULT_OK && data?.data != null) arrayOf(data.data!!) else null
+            val uri = data?.data ?: data?.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
+            val result = if (resultCode == RESULT_OK && uri != null) arrayOf(uri) else null
             fileCallback?.onReceiveValue(result)
             fileCallback = null
         }
