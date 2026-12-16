@@ -121,7 +121,9 @@ class MainActivity : Activity() {
                         File(temp, name).copyTo(File(appFolder, name), overwrite = true)
                     }
                     mainHandler.post {
-                        web.evaluateJavascript("window.onUpdateResult(true,'Обновление установлено: $remoteVersion'); location.reload()", null)
+                        web.clearCache(true)
+                        web.evaluateJavascript("window.onUpdateResult(true,'Обновление установлено: $remoteVersion')", null)
+                        web.postDelayed({ web.reload() }, 500)
                     }
                 } catch (e: Exception) {
                     val message = (e.message ?: "ошибка сети").replace("'", "")
