@@ -11,3 +11,5 @@
 #meshDensity{width:100%;padding:9px 5px;border:1px solid #34394a;border-radius:8px;background:#222633;color:#eef0f8;font-size:10px;margin:4px 0 8px}
 
 #sculptType,#meshDensity,#gridDensity{width:100%;padding:8px 5px;border:1px solid #34394a;border-radius:8px;background:#222633;color:#eef0f8;font-size:10px;margin:4px 0 8px}#wireframeBtn,#sculptToggle{width:100%;margin:5px 0;font-size:10px}#wireframeBtn.active{background:#51449c;border-color:#9587ff}#mirrorSculpt{width:auto!important;accent-color:#8d7cff}
+
+#paintMethod{width:100%;padding:9px 6px;border:1px solid #34394a;border-radius:8px;background:#222633;color:#eef0f8;font-size:11px;margin:2px 0 8px}.focus-view{position:absolute;z-index:6;right:12px;top:38px;padding:7px 10px;font-size:10px;background:#292e40dd}.focus-mode main{grid-template-columns:0 minmax(0,1fr) 0}.focus-mode .tools,.focus-mode .inspector{display:none}.focus-mode header{height:44px}.focus-mode footer{height:20px}.viewport{min-height:0}#stage{overflow:hidden}@media(max-width:650px){.focus-view{top:34px;right:7px;font-size:9px;padding:6px 8px}.focus-mode header{height:44px}.focus-mode main{grid-template-columns:1fr}}
