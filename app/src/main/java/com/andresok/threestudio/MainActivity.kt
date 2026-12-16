@@ -132,10 +132,13 @@ class MainActivity : Activity() {
     }
 
     private fun downloadText(address: String): String {
-        val connection = URL(address).openConnection() as HttpURLConnection
-        connection.connectTimeout = 15000
-        connection.readTimeout = 20000
-        connection.setRequestProperty("Cache-Control", "no-cache")
+        val freshAddress = address + "?update=" + System.currentTimeMillis()
+        val connection = URL(freshAddress).openConnection() as HttpURLConnection
+        connection.connectTimeout = 20000
+        connection.readTimeout = 30000
+        connection.useCaches = false
+        connection.setRequestProperty("Cache-Control", "no-cache, no-store, must-revalidate")
+        connection.setRequestProperty("Pragma", "no-cache")
         return try { connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() } }
         finally { connection.disconnect() }
     }
