@@ -1,4 +1,4 @@
-import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
+import * as THREE from 'three';
 import { OrbitControls } from 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/controls/OrbitControls.js';
 import { GLTFLoader } from 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/loaders/GLTFLoader.js';
 import { GLTFExporter } from 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/exporters/GLTFExporter.js';
@@ -25,7 +25,7 @@ document.querySelector('#deleteBtn').onclick=()=>{if(!selected)return;scene.remo
 document.querySelector('#resetView').onclick=()=>{camera.position.set(5,4,7);controls.target.set(0,.5,0);controls.update()};
 const loader=new GLTFLoader();document.querySelector('#importBtn').onclick=()=>document.querySelector('#fileInput').click();
 document.querySelector('#fileInput').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const url=URL.createObjectURL(f);loader.load(url,g=>{const root=g.scene;root.name=f.name.replace(/\.(glb|gltf)$/i,'');scene.add(root);objects.push(root);select(root);refresh();URL.revokeObjectURL(url);toast('Модель импортирована')},undefined,err=>{console.error(err);toast('Не удалось открыть модель')})}catch(err){toast('Ошибка импорта')}e.target.value=''};
-function exportScene(){const exporter=new GLTFExporter();const exportRoot=new THREE.Scene();objects.forEach(o=>exportRoot.add(o.clone(true)));exporter.parse(exportRoot,result=>{let blob;if(result instanceof ArrayBuffer)blob=new Blob([result],{type:'model/gltf-binary'});else blob=new Blob([JSON.stringify(result)],{type:'model/gltf+json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='3d-studio-model.glb';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);toast('Экспорт начат')},err=>{console.error(err);toast('Ошибка экспорта')},{binary:true})}
+function exportScene(){const exporter=new GLTFExporter();const exportRoot=new THREE.Scene();objects.forEach(o=>exportRoot.add(o.clone(true)));exporter.parse(exportRoot,result=>{if(result instanceof ArrayBuffer && window.AndroidBridge){const bytes=new Uint8Array(result);let binary='';for(let i=0;i<bytes.length;i++)binary+=String.fromCharCode(bytes[i]);window.AndroidBridge.saveFile('3d-studio-model.glb',btoa(binary));toast('Модель сохранена в Загрузки')}else{const blob=result instanceof ArrayBuffer?new Blob([result],{type:'model/gltf-binary'}):new Blob([JSON.stringify(result)],{type:'model/gltf+json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='3d-studio-model.glb';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);toast('Экспорт начат')}},err=>{console.error(err);toast('Ошибка экспорта')},{binary:true})}
 document.querySelector('#exportBtn').onclick=exportScene;
 function animate(){requestAnimationFrame(animate);controls.update();renderer.render(scene,camera)}animate();
 addShape('box');
