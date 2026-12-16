@@ -46,6 +46,7 @@ function subdivideGeometry(source,levels=1){
 function setMeshDensity(level){if(!selected){toast('Сначала выбери модель');return}pushHistory();let count=0;selected.traverse(m=>{if(!m.isMesh)return;if(!m.userData.densityBase)m.userData.densityBase=m.geometry.clone();m.geometry.dispose();m.geometry=subdivideGeometry(m.userData.densityBase,level);count++});$('#gridDensity').value='1';gridStep=1;if(gridMode)setupGridEdit();toast(level===0?'Исходная сетка':level===1?'Средняя плотность: в 4 раза больше полигонов':'Высокая плотность: в 16 раз больше полигонов');}
 
 
+// Sculpting uses indexed mesh adjacency for efficient smoothing on dense meshes.
 function applySculpt(hit){
  if(!sculptMesh||!hit?.point)return;
  const mesh=sculptMesh,geom=mesh.geometry,pos=geom.attributes.position;
