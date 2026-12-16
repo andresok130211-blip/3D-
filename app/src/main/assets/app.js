@@ -12,7 +12,7 @@ const hemi=new THREE.HemisphereLight(0xffffff,0x536078,1.8);scene.add(hemi);
 const key=new THREE.DirectionalLight(0xffffff,2.3);key.position.set(5,8,5);scene.add(key);
 const fill=new THREE.DirectionalLight(0x8e83ff,1.1);fill.position.set(-5,3,-4);scene.add(fill);
 const grid=new THREE.GridHelper(20,20,0x626b82,0x353c4d);grid.position.y=-.01;scene.add(grid);
-const raycaster=new THREE.Raycaster(),pointer=new THREE.Vector2();let gridStep=1;let selected=null,objects=[],counter=0,toastTimer,paintMode=true,painting=false,lastPaint=null,lightIndex=0,gridMode=false,gridMesh=null,gridPoints=null,gridPlane=null,gridVertex=-1,gridDrag=false,gridOffset=new THREE.Vector3(),objectDragging=false,objectDragPlane=new THREE.Plane(),objectDragOffset=new THREE.Vector3();
+const raycaster=new THREE.Raycaster(),pointer=new THREE.Vector2();let gridStep=2;let selected=null,objects=[],counter=0,toastTimer,paintMode=true,painting=false,lastPaint=null,lightIndex=0,gridMode=false,gridMesh=null,gridPoints=null,gridPlane=null,gridVertex=-1,gridDrag=false,gridOffset=new THREE.Vector3(),objectDragging=false,objectDragPlane=new THREE.Plane(),objectDragOffset=new THREE.Vector3();
 const undoStack=[],redoStack=[];let restoringHistory=false;
 function captureState(){return {objects:[...objects],selected,states:objects.map(o=>({o,position:o.position.clone(),quaternion:o.quaternion.clone(),scale:o.scale.clone(),visible:o.visible,geometries:(()=>{const a=[];o.traverse(n=>{if(n.isMesh&&n.geometry?.attributes?.position)a.push({mesh:n,array:new Float32Array(n.geometry.attributes.position.array)})});return a})()}))}}
 function pushHistory(){if(restoringHistory)return;undoStack.push(captureState());if(undoStack.length>40)undoStack.shift();redoStack.length=0;updateHistoryButtons()}
