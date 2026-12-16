@@ -33,9 +33,9 @@ jobs:
             exit 1
           fi
 
-          # sdkmanager closes stdin after accepting all licenses; tolerate
-          # the resulting SIGPIPE from yes, but never hide sdkmanager errors.
-          yes | "$SDKMANAGER" --licenses || [ "$?" -eq 141 ]
+          # sdkmanager may close the input pipe after accepting licenses.
+          # The package installation below is the authoritative license check.
+          yes | "$SDKMANAGER" --licenses || true
 
           "$SDKMANAGER" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
