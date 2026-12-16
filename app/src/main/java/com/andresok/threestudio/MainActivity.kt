@@ -10,63 +10,133 @@ import android.webkit.ValueCallback
 import android.content.Intent
 import android.net.Uri
 import android.webkit.JavascriptInterface
+import android.util.Base64
+import android.content.ContentValues
+import android.provider.MediaStore
+import android.os.Handler
+import android.os.Looper
+import androidx.webkit.WebViewAssetLoader
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import org.json.JSONObject
 
 class MainActivity : Activity() {
     private lateinit var web: WebView
+    private lateinit var assetLoader: WebViewAssetLoader
     private var fileCallback: ValueCallback<Array<Uri>>? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val appFolder: File by lazy { File(filesDir, "webapp") }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        copyBundledAssetsIfNeeded()
+        assetLoader = WebViewAssetLoader.Builder()
+            .addPathHandler("/app/", WebViewAssetLoader.InternalStoragePathHandler(this, appFolder))
+            .build()
         web = WebView(this)
         web.settings.javaScriptEnabled = true
         web.settings.domStorageEnabled = true
-        web.settings.allowFileAccess = true
+        web.settings.allowFileAccess = false
         web.settings.allowContentAccess = true
         web.settings.cacheMode = WebSettings.LOAD_DEFAULT
         web.webChromeClient = object : WebChromeClient() {
-            override fun onShowFileChooser(
-                view: WebView?, callback: ValueCallback<Array<Uri>>?,
-                params: FileChooserParams?
-            ): Boolean {
+            override fun onShowFileChooser(view: WebView?, callback: ValueCallback<Array<Uri>>?, params: FileChooserParams?): Boolean {
                 fileCallback?.onReceiveValue(null)
                 fileCallback = callback
-                val intent = params?.createIntent() ?: Intent(Intent.ACTION_GET_CONTENT).apply {
-                    type = "*/*"
-                }
+                val intent = params?.createIntent() ?: Intent(Intent.ACTION_GET_CONTENT).apply { type = "*/*" }
                 startActivityForResult(intent, 41)
                 return true
             }
+            override fun onConsoleMessage(message: android.webkit.ConsoleMessage): Boolean {
+                android.util.Log.d("3DStudioWeb", "${message.message()} -- ${message.sourceId()}:${message.lineNumber()}")
+                return true
+            }
         }
-        web.webViewClient = WebViewClient()
+        web.webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(view: WebView?, request: android.webkit.WebResourceRequest?) =
+                request?.url?.let { assetLoader.shouldInterceptRequest(it) }
+        }
         web.addJavascriptInterface(DownloadBridge(), "AndroidBridge")
-        web.loadUrl("file:///android_asset/index.html")
         setContentView(web)
+        web.loadUrl("https://appassets.androidplatform.net/app/index.html")
+    }
+
+    private fun copyBundledAssetsIfNeeded() {
+        if (!appFolder.exists()) appFolder.mkdirs()
+        val names = assets.list("") ?: return
+        for (name in names) {
+            if (name.endsWith(".html") || name.endsWith(".js") || name.endsWith(".css") || name.endsWith(".json")) {
+                val target = File(appFolder, name)
+                if (!target.exists()) assets.open(name).use { input -> target.outputStream().use { input.copyTo(it) } }
+            }
+        }
     }
 
     inner class DownloadBridge {
         @JavascriptInterface
         fun saveFile(name: String, base64: String) {
-            runOnUiThread {
+            Thread {
                 try {
-                    val bytes = android.util.Base64.decode(base64, android.util.Base64.DEFAULT)
-                    val values = android.content.ContentValues().apply {
-                        put(android.provider.MediaStore.Downloads.DISPLAY_NAME, name)
-                        put(android.provider.MediaStore.Downloads.MIME_TYPE, "model/gltf-binary")
-                        put(android.provider.MediaStore.Downloads.IS_PENDING, 1)
+                    val bytes = Base64.decode(base64, Base64.DEFAULT)
+                    val values = ContentValues().apply {
+                        put(MediaStore.Downloads.DISPLAY_NAME, name)
+                        put(MediaStore.Downloads.MIME_TYPE, "model/gltf-binary")
+                        put(MediaStore.Downloads.IS_PENDING, 1)
                     }
-                    val uri = contentResolver.insert(
-                        android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values
-                    ) ?: return@runOnUiThread
+                    val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                        ?: throw IllegalStateException("Не удалось создать файл")
                     contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
                     values.clear()
-                    values.put(android.provider.MediaStore.Downloads.IS_PENDING, 0)
+                    values.put(MediaStore.Downloads.IS_PENDING, 0)
                     contentResolver.update(uri, values, null, null)
-                    web.evaluateJavascript("window.exportFinished(true)", null)
+                    mainHandler.post { web.evaluateJavascript("window.exportFinished(true)", null) }
                 } catch (e: Exception) {
-                    web.evaluateJavascript("window.exportFinished(false)", null)
+                    mainHandler.post { web.evaluateJavascript("window.exportFinished(false)", null) }
                 }
-            }
+            }.start()
         }
+
+        @JavascriptInterface
+        fun checkForUpdates() {
+            Thread {
+                try {
+                    val manifest = downloadText("https://raw.githubusercontent.com/andresok130211-blip/3D-/main/app/src/main/assets/version.json")
+                    val remote = JSONObject(manifest)
+                    val remoteVersion = remote.getString("version")
+                    val localVersion = JSONObject(File(appFolder, "version.json").readText()).getString("version")
+                    if (remoteVersion == localVersion) {
+                        mainHandler.post { web.evaluateJavascript("window.onUpdateResult(true,'Установлена последняя версия')", null) }
+                        return@Thread
+                    }
+                    val files = remote.getJSONArray("files")
+                    val temp = File(filesDir, "webapp_update").apply { mkdirs() }
+                    for (i in 0 until files.length()) {
+                        val name = files.getString(i)
+                        File(temp, name).writeText(downloadText("https://raw.githubusercontent.com/andresok130211-blip/3D-/main/app/src/main/assets/$name"))
+                    }
+                    for (i in 0 until files.length()) {
+                        val name = files.getString(i)
+                        File(temp, name).copyTo(File(appFolder, name), overwrite = true)
+                    }
+                    mainHandler.post {
+                        web.evaluateJavascript("window.onUpdateResult(true,'Обновление установлено: $remoteVersion'); location.reload()", null)
+                    }
+                } catch (e: Exception) {
+                    val message = (e.message ?: "ошибка сети").replace("'", "")
+                    mainHandler.post { web.evaluateJavascript("window.onUpdateResult(false,'Не удалось обновиться: $message')", null) }
+                }
+            }.start()
+        }
+    }
+
+    private fun downloadText(address: String): String {
+        val connection = URL(address).openConnection() as HttpURLConnection
+        connection.connectTimeout = 15000
+        connection.readTimeout = 20000
+        connection.setRequestProperty("Cache-Control", "no-cache")
+        return try { connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() } }
+        finally { connection.disconnect() }
     }
 
     @Deprecated("Deprecated in Android")
@@ -79,6 +149,7 @@ class MainActivity : Activity() {
         }
     }
 
+    @Deprecated("Deprecated in Android")
     override fun onBackPressed() {
         if (::web.isInitialized && web.canGoBack()) web.goBack() else super.onBackPressed()
     }
