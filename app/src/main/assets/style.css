@@ -20,3 +20,12 @@
 #whiteModelBtn,#textModeBtn{width:100%;margin:4px 0;font-size:10px}#textModeBtn.active{background:#51449c;border-color:#9587ff;color:#fff}#modelText{width:100%;min-width:0;padding:9px 7px;border:1px solid #34394a;border-radius:8px;background:#222633;color:#eef0f8;font-size:11px}#textColor{width:100%;height:32px;background:none;border:0}
 
 #textSize{width:100%;accent-color:#8d7bff;margin:5px 0 10px}#textSizeValue{float:right;color:#c4b8ff;font-variant-numeric:tabular-nums}
+
+#materialPreset{width:100%;padding:9px 6px;border:1px solid #34394a;border-radius:8px;background:#222633;color:#eef0f8;font-size:10px;margin:4px 0 8px}
+#materialPanel{padding:8px;background:#202433;border:1px solid #34394a;border-radius:10px;margin:6px 0}
+#materialPanel input[type=range]{width:100%;accent-color:#8d7cff}
+#materialPanel label{display:block;margin:9px 0 5px}
+#materialPanel label span{float:right;color:#c4b8ff}
+#materialPanel input[type=checkbox]{accent-color:#8d7cff}
+#materialPanel button{width:100%;margin-top:8px;font-size:10px}
+@media(max-width:650px){#materialPanel{padding:5px}#materialPreset{font-size:9px}}
