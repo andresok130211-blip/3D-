@@ -11,8 +11,8 @@ android {
         applicationId 'com.andresok.threestudio'
         minSdk 23
         targetSdk 35
-        versionCode 18
-        versionName '1.5.0'
+        versionCode 19
+        versionName '1.6.0'
     }
 
     compileOptions {
@@ -27,4 +27,29 @@ android {
 
 dependencies {
     implementation 'androidx.webkit:webkit:1.12.1'
+}
+
+ 
+// Release builds are signed only when a private keystore is supplied through
+// GitHub Actions secrets. Never commit the keystore or its passwords.
+android {
+    signingConfigs {
+        release {
+            def ks = System.getenv("RELEASE_STORE_FILE")
+            if (ks != null && !ks.isEmpty()) {
+                storeFile file(ks)
+                storePassword System.getenv("RELEASE_STORE_PASSWORD")
+                keyAlias System.getenv("RELEASE_KEY_ALIAS")
+                keyPassword System.getenv("RELEASE_KEY_PASSWORD")
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (System.getenv("RELEASE_STORE_FILE") != null) {
+                signingConfig signingConfigs.release
+            }
+        }
+    }
 }
