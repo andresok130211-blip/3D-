@@ -83,13 +83,31 @@ class MainActivity : Activity() {
 
     private fun copyBundledAssetsIfNeeded() {
         if (!appFolder.exists()) appFolder.mkdirs()
+
+        // The WebView files live in app-private storage so that in-app updates
+        // can replace them. Previously they were copied only when missing,
+        // which meant APK upgrades kept launching the old JavaScript forever.
+        val prefs = getSharedPreferences("3d_studio_assets", MODE_PRIVATE)
+        val installedAssetsVersion = prefs.getInt("bundled_assets_version", -1)
+        if (installedAssetsVersion == BuildConfig.VERSION_CODE &&
+            File(appFolder, "index.html").exists() &&
+            File(appFolder, "app.js").exists() &&
+            File(appFolder, "style.css").exists()) {
+            return
+        }
+
         val names = assets.list("") ?: return
         for (name in names) {
-            if (name.endsWith(".html") || name.endsWith(".js") || name.endsWith(".css") || name.endsWith(".json")) {
+            if (name.endsWith(".html") || name.endsWith(".js") ||
+                name.endsWith(".css") || name.endsWith(".json")) {
                 val target = File(appFolder, name)
-                if (!target.exists()) assets.open(name).use { input -> target.outputStream().use { input.copyTo(it) } }
+                assets.open(name).use { input ->
+                    target.outputStream().use { output -> input.copyTo(output) }
+                }
             }
         }
+        // Mark the APK version only after every bundled asset was copied.
+        prefs.edit().putInt("bundled_assets_version", BuildConfig.VERSION_CODE).apply()
     }
 
     inner class DownloadBridge {
