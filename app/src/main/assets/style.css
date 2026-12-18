@@ -29,3 +29,16 @@
 #materialPanel input[type=checkbox]{accent-color:#8d7cff}
 #materialPanel button{width:100%;margin-top:8px;font-size:10px}
 @media(max-width:650px){#materialPanel{padding:5px}#materialPreset{font-size:9px}}
+
+/* 1.7.1: give the modeling canvas more room on phones and desktop */
+@media(min-width:651px){
+  main{grid-template-columns:100px minmax(0,1fr) 170px}
+  .tools,.inspector{padding-left:8px;padding-right:8px}
+}
+@media(max-width:650px){
+  main{grid-template-columns:44px minmax(0,1fr) 102px}
+  .tools,.inspector{padding-left:4px;padding-right:4px}
+  .inspector input[type=color]{height:30px}
+  .inspector button{padding:8px 4px}
+  .viewport-hint{max-width:90%;margin:auto}
+}
