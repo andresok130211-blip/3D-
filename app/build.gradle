@@ -7,6 +7,10 @@ android {
     namespace 'com.andresok.threestudio'
     compileSdk 35
 
+    buildFeatures {
+        buildConfig true
+    }
+
     defaultConfig {
         applicationId 'com.andresok.threestudio'
         minSdk 23
