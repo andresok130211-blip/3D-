@@ -158,17 +158,35 @@ renderer.domElement.addEventListener('pointermove',e=>{if(gridDrag){moveGridVert
 function stopPaint(){painting=false;lastPaint=null;gridDrag=false;objectDragging=false;sculpting=false;controls.enabled=true}renderer.domElement.addEventListener('pointerup',stopPaint);renderer.domElement.addEventListener('pointercancel',stopPaint);renderer.domElement.addEventListener('lostpointercapture',stopPaint);
 $('#whiteModelBtn').addEventListener('click',()=>setModelWhite(!whiteMode));
 // Material editor: live preview and reusable physical material presets.
-function eachSelectedMaterial(fn){if(!selected){toast('Сначала выбери модель');return false}let n=0;selected.traverse(o=>{if(!o.isMesh)return;const arr=Array.isArray(o.material)?o.material:[o.material];arr.forEach((m,i)=>{if(!m)return;const next=fn(m,o,i)||m;if(Array.isArray(o.material))o.material[i]=next;else o.material=next;n++})});if(!n)toast('В выбранном объекте нет поверхности для материала');return n>0}
+function eachSelectedMaterial(fn){
+ if(!selected){toast('Сначала выбери модель');return false}
+ let n=0;
+ const targets=[];if(selected.isMesh)targets.push(selected);else selected.traverse(o=>{if(o.isMesh)targets.push(o)});
+ targets.forEach(o=>{
+  const old=Array.isArray(o.material)?o.material:[o.material];
+  const next=old.map((m,i)=>{if(!m)return m;const updated=fn(m,o,i);n++;return updated||m});
+  o.material=Array.isArray(o.material)?next:next[0];
+ });
+ if(!n)toast('В выбранном объекте нет поверхности для материала');
+ return n>0;
+}
 function applyMaterialSettings(showToast=true){
  const color=$('#materialColor').value,rough=Number($('#roughness').value),metal=Number($('#metalness').value),opacity=Number($('#materialOpacity').value)/100,wire=$('#materialWireframe').checked;
  const emissive=$('#emissiveColor').value,glow=Number($('#emissiveIntensity').value),coat=Number($('#clearcoat').value),trans=Number($('#transmission').value);
- const ok=eachSelectedMaterial(m=>{const p=m.isMeshPhysicalMaterial?m:new THREE.MeshPhysicalMaterial().copy(m);p.color.set(color);p.roughness=rough;p.metalness=metal;p.transparent=opacity<1||trans>0;p.opacity=opacity;p.depthWrite=opacity>=1&&trans===0;p.wireframe=wire;p.emissive.set(emissive);p.emissiveIntensity=glow;p.clearcoat=coat;p.transmission=trans;p.thickness=trans>0?.6:0;p.needsUpdate=true;return p});
- if(ok&&showToast)toast('Настройки материала применены');
+ if(!selected){toast('Сначала выбери модель');return false}
+ const ok=eachSelectedMaterial(m=>{
+  const p=new THREE.MeshPhysicalMaterial().copy(m);
+  p.color.set(color);p.roughness=rough;p.metalness=metal;p.transparent=opacity<1||trans>0;p.opacity=opacity;p.depthWrite=opacity>=1&&trans===0;p.wireframe=wire;
+  p.emissive.set(emissive);p.emissiveIntensity=glow;p.clearcoat=coat;p.transmission=trans;p.thickness=trans>0?.6:0;p.needsUpdate=true;
+  return p;
+ });
+ if(ok){renderer.render(scene,camera);if(showToast)toast('Материал применён')}
+ return ok;
 }
 const materialPresets={plastic:{color:'#4f8cff',rough:.28,metal:.05,opacity:100,emissive:'#000000',glow:0,coat:.35,trans:0},metal:{color:'#c5ced8',rough:.18,metal:1,opacity:100,emissive:'#000000',glow:0,coat:.15,trans:0},matte:{color:'#d7d7d7',rough:.92,metal:0,opacity:100,emissive:'#000000',glow:0,coat:0,trans:0},glass:{color:'#b9eaff',rough:.06,metal:0,opacity:100,emissive:'#000000',glow:0,coat:.8,trans:.92},wood:{color:'#9b6337',rough:.78,metal:0,opacity:100,emissive:'#000000',glow:0,coat:0,trans:0},rubber:{color:'#292b30',rough:1,metal:0,opacity:100,emissive:'#000000',glow:0,coat:0,trans:0},gold:{color:'#ffd15a',rough:.2,metal:1,opacity:100,emissive:'#000000',glow:0,coat:.6,trans:0},glow:{color:'#ffffff',rough:.35,metal:0,opacity:100,emissive:'#42dfff',glow:2.2,coat:.15,trans:0}};
 function syncMaterialLabels(){$('#roughnessValue').textContent=Number($('#roughness').value).toFixed(2);$('#metalnessValue').textContent=Number($('#metalness').value).toFixed(2);$('#opacityValue').textContent=$('#materialOpacity').value+'%';$('#emissiveIntensityValue').textContent=Number($('#emissiveIntensity').value).toFixed(1);$('#clearcoatValue').textContent=Number($('#clearcoat').value).toFixed(2);$('#transmissionValue').textContent=Math.round(Number($('#transmission').value)*100)+'%'}
 function readMaterialControls(){const p={color:$('#materialColor').value,rough:Number($('#roughness').value),metal:Number($('#metalness').value),opacity:Number($('#materialOpacity').value),emissive:$('#emissiveColor').value,glow:Number($('#emissiveIntensity').value),coat:Number($('#clearcoat').value),trans:Number($('#transmission').value)};return p}
-function updateMaterialLive(){syncMaterialLabels();$('#materialPreset').value='custom';if(selected)applyMaterialSettings(false)}
+function updateMaterialLive(){syncMaterialLabels();$('#materialPreset').value='custom';if(selected)applyMaterialSettings(false);else toast('Сначала выбери модель в списке объектов')}
 $('#materialPreset').addEventListener('change',e=>{const p=materialPresets[e.target.value];if(!p)return;$('#materialColor').value=p.color;$('#roughness').value=p.rough;$('#metalness').value=p.metal;$('#materialOpacity').value=p.opacity;$('#emissiveColor').value=p.emissive;$('#emissiveIntensity').value=p.glow;$('#clearcoat').value=p.coat;$('#transmission').value=p.trans;syncMaterialLabels();applyMaterialSettings()});
 ['materialColor','roughness','metalness','materialOpacity','materialWireframe','emissiveColor','emissiveIntensity','clearcoat','transmission'].forEach(id=>$('#'+id).addEventListener('input',updateMaterialLive));
 $('#applyMaterial').addEventListener('click',()=>applyMaterialSettings());
@@ -184,8 +202,8 @@ $('#gridToggle').addEventListener('click',()=>{if(!selected){toast('Сначал
 function setupGridEdit(){clearGridEdit();transformControls.detach();let mesh=null;selected.traverse(o=>{if(!mesh&&o.isMesh&&o.geometry?.attributes?.position)mesh=o});if(!mesh){toast('У этой модели нет редактируемой сетки');gridMode=false;return}gridMesh=mesh;mesh.geometry=mergeVertices(mesh.geometry);mesh.geometry.computeVertexNormals();const pos=mesh.geometry.attributes.position;const pts=new THREE.BufferGeometry();const visible=[];for(let i=0;i<pos.count;i+=gridStep)visible.push(pos.getX(i),pos.getY(i),pos.getZ(i));pts.setAttribute('position',new THREE.Float32BufferAttribute(visible,3));const mat=new THREE.PointsMaterial({color:0xffdf62,size:9,sizeAttenuation:false,depthTest:false});gridPoints=new THREE.Points(pts,mat);gridPoints.renderOrder=10;mesh.add(gridPoints);gridPlane=new THREE.Plane();gridStartPositions=null;gridStartCenter=null;}
 function clearGridEdit(){if(gridPoints&&gridMesh)gridMesh.remove(gridPoints);gridPoints=null;gridMesh=null;gridVertex=-1;gridDrag=false;if(selected&&!gridMode&&transformControls)transformControls.attach(selected);}
 function beginGridDrag(e){if(!gridMesh)setupGridEdit();if(!gridMesh)return false;const pos=gridMesh.geometry.attributes.position;let best=-1,bestD=26;const r=renderer.domElement.getBoundingClientRect();for(let i=0;i<pos.count;i+=gridStep){const p=new THREE.Vector3().fromBufferAttribute(pos,i);gridMesh.localToWorld(p);p.project(camera);const sx=(p.x+1)*.5*r.width+r.left,sy=(1-p.y)*.5*r.height+r.top,d=Math.hypot(sx-e.clientX,sy-e.clientY);if(d<bestD){bestD=d;best=i}}if(best<0)return false;pushHistory();gridVertex=best;gridStartPositions=pos.array.slice();gridStartCenter=new THREE.Vector3().fromBufferAttribute(pos,best);const local=gridStartCenter.clone();const world=gridMesh.localToWorld(local.clone());const normal=camera.getWorldDirection(new THREE.Vector3());gridPlane.setFromNormalAndCoplanarPoint(normal,world);gridDrag=true;return true;}
-function moveGridVertex(e){if(!gridMesh||gridVertex<0)return;const r=renderer.domElement.getBoundingClientRect();pointer.x=((e.clientX-r.left)/r.width)*2-1;pointer.y=-((e.clientY-r.top)/r.height)*2+1;raycaster.setFromCamera(pointer,camera);const hit=new THREE.Vector3();if(!raycaster.ray.intersectPlane(gridPlane,hit))return;const local=gridMesh.worldToLocal(hit);const pos=gridMesh.geometry.attributes.position;
-const dx=local.x-gridStartCenter.x,dy=local.y-gridStartCenter.y,dz=local.z-gridStartCenter.z;
+function moveGridVertex(e){if(!gridMesh||gridVertex<0||!gridStartCenter||!gridStartPositions)return;const r=renderer.domElement.getBoundingClientRect();pointer.x=((e.clientX-r.left)/r.width)*2-1;pointer.y=-((e.clientY-r.top)/r.height)*2+1;raycaster.setFromCamera(pointer,camera);const hit=new THREE.Vector3();if(!raycaster.ray.intersectPlane(gridPlane,hit))return;const local=gridMesh.worldToLocal(hit);const pos=gridMesh.geometry.attributes.position;
+if(!local||!gridStartCenter)return;const dx=local.x-gridStartCenter.x,dy=local.y-gridStartCenter.y,dz=local.z-gridStartCenter.z;
 const soft=$('#proportionalEdit').checked,radius=Number($('#proportionalRadius').value)||1;
 for(let i=0;i<pos.count;i++){
  const ox=gridStartPositions[i*3],oy=gridStartPositions[i*3+1],oz=gridStartPositions[i*3+2];
