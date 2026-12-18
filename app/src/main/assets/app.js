@@ -44,7 +44,22 @@ function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');cl
 function readSavedProjects(){try{return JSON.parse(localStorage.getItem('3dstudio.projects')||'[]')}catch(e){return[]}}
 function refreshSavedProjects(){const list=readSavedProjects(),grid=$('#savedProjectsGrid');if(!grid)return;grid.innerHTML='';$('#savedProjectCount').textContent=list.length+' проектов';$('#noProjects').hidden=list.length>0;list.forEach(p=>{const card=document.createElement('article');card.className='project-card';const preview=document.createElement('div');preview.className='project-preview';preview.textContent='◇';const title=document.createElement('b');title.textContent=p.name;const date=document.createElement('small');date.textContent='Изменён: '+new Date(p.updatedAt||Date.now()).toLocaleString('ru-RU');const open=document.createElement('button');open.className='primary';open.textContent='Открыть';open.addEventListener('click',()=>openSavedProject(p.id));const rename=document.createElement('button');rename.textContent='Переименовать';rename.addEventListener('click',()=>{const n=prompt('Новое название:',p.name);if(!n?.trim())return;const a=readSavedProjects(),x=a.find(v=>v.id===p.id);if(x){x.name=n.trim();localStorage.setItem('3dstudio.projects',JSON.stringify(a));refreshSavedProjects()}});const del=document.createElement('button');del.className='danger';del.textContent='Удалить';del.addEventListener('click',()=>{if(!confirm('Удалить проект «'+p.name+'»?'))return;localStorage.setItem('3dstudio.projects',JSON.stringify(readSavedProjects().filter(x=>x.id!==p.id)));refreshSavedProjects()});const actions=document.createElement('div');actions.className='project-actions';actions.append(open,rename,del);card.append(preview,title,date,actions);grid.append(card)})}
 function showHomeTab(tab){document.querySelectorAll('[data-home-tab]').forEach(b=>b.classList.toggle('active',b.dataset.homeTab===tab));$('#homeProjects').hidden=tab!=='projects';$('#homeSettings').hidden=tab!=='settings'}
-function enterEditor(){ $('#homeScreen').hidden=true;$('#editorShell').hidden=false;setTimeout(()=>{resize();frameObject(selected||objects.at(-1),false)},80)}
+function enterEditor(){
+ $('#homeScreen').hidden=true;$('#editorShell').hidden=false;
+ // Wait until the editor has been painted and its viewport has a real size.
+ requestAnimationFrame(()=>requestAnimationFrame(()=>{
+  resize();
+  const active=selected||objects.at(-1)||null;
+  if(active)frameObject(active,false);
+  else{
+   controls.target.set(0,0,0);
+   camera.position.set(5,4,7);
+   camera.near=.1;camera.far=Math.max(2000,workspaceSize*30);
+   camera.updateProjectionMatrix();camera.lookAt(controls.target);controls.update();
+  }
+  renderer.render(scene,camera);
+ }));
+}
 function openSavedProject(id){const p=readSavedProjects().find(x=>x.id===id);if(!p)return;try{loadProject(p.data);activeProjectId=p.id;enterEditor()}catch(e){toast('Не удалось открыть проект: '+e.message)}}
 function newProject(){if(objects.length&& !confirm('Начать новый проект? Несохранённые изменения будут потеряны.'))return;transformControls.detach();objects.forEach(o=>scene.remove(o));objects=[];select(null);refresh();undoStack.length=0;redoStack.length=0;activeProjectId=null;if($('#startWithSphere').checked)addShape('sphere');updateHistoryButtons();enterEditor();toast('Новый проект создан')}
 document.querySelectorAll('[data-home-tab]').forEach(b=>b.addEventListener('click',()=>showHomeTab(b.dataset.homeTab)));
@@ -220,7 +235,7 @@ $('#exportBtn').addEventListener('click',exportScene);$('#updateBtn').addEventLi
 window.exportFinished=ok=>toast(ok?'Файл сохранён в Загрузки':'Ошибка сохранения');window.onUpdateResult=(ok,m)=>toast(m);
 // Virtual joystick rotates the camera around the model without interrupting painting.
 const joy=$('#joystick'),knob=$('#joyKnob');let joyPointer=null;
-function moveJoy(e){const r=joy.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2,dx=e.clientX-cx,dy=e.clientY-cy,lim=r.width*.31,len=Math.hypot(dx,dy)||1,k=Math.min(1,lim/len),x=dx*k,y=dy*k;knob.style.transform='translate('+x+'px,'+y+'px)';const sph=new THREE.Spherical().setFromVector3(camera.position.clone().sub(controls.target));sph.theta-=x/lim*.075;sph.phi+=y/lim*.06;sph.phi=THREE.MathUtils.clamp(sph.phi,.12,Math.PI-.12);camera.position.copy(controls.target).add(new THREE.Vector3().setFromSpherical(sph));camera.lookAt(controls.target)}
+function moveJoy(e){const r=joy.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2,dx=e.clientX-cx,dy=e.clientY-cy,lim=r.width*.31,len=Math.hypot(dx,dy)||1,k=Math.min(1,lim/len),x=dx*k,y=dy*k;knob.style.transform='translate('+x+'px,'+y+'px)';const sph=new THREE.Spherical().setFromVector3(camera.position.clone().sub(controls.target));sph.theta-=x/lim*.075;sph.phi+=y/lim*.06;sph.phi=THREE.MathUtils.clamp(sph.phi,.12,Math.PI-.12);camera.position.copy(controls.target).add(new THREE.Vector3().setFromSpherical(sph));camera.lookAt(controls.target);controls.update()}
 joy.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();joyPointer=e.pointerId;joy.setPointerCapture(e.pointerId);controls.enabled=false;moveJoy(e)});
 joy.addEventListener('pointermove',e=>{if(e.pointerId===joyPointer){e.preventDefault();moveJoy(e)}});
 function endJoy(e){if(e.pointerId===joyPointer){joyPointer=null;knob.style.transform='translate(0,0)';controls.enabled=true}}
