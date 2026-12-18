@@ -5,13 +5,26 @@ import { GLTFExporter } from 'https://cdn.jsdelivr.net/npm/three@0.170.0/example
 import { TransformControls } from 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/controls/TransformControls.js';
 import { mergeVertices } from 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/utils/BufferGeometryUtils.js';
 const $=s=>document.querySelector(s),stage=$('#stage'),scene=new THREE.Scene();scene.background=null;
-const camera=new THREE.PerspectiveCamera(45,1,.1,1000);camera.position.set(5,4,7);
+const camera=new THREE.PerspectiveCamera(45,1,.1,100000);camera.position.set(5,4,7);
 const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true});renderer.setPixelRatio(Math.min(devicePixelRatio||1,innerWidth<650?1.25:1.6));renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.15;stage.appendChild(renderer.domElement);
 const controls=new OrbitControls(camera,renderer.domElement);controls.enableDamping=true;controls.target.set(0,.5,0);const transformControls=new TransformControls(camera,renderer.domElement);scene.add(transformControls.getHelper());let transformMode='translate';transformControls.addEventListener('dragging-changed',e=>{controls.enabled=!e.value});transformControls.addEventListener('mouseDown',pushHistory);
 const hemi=new THREE.HemisphereLight(0xffffff,0x536078,1.8);scene.add(hemi);
 const key=new THREE.DirectionalLight(0xffffff,2.3);key.position.set(5,8,5);scene.add(key);
 const fill=new THREE.DirectionalLight(0x8e83ff,1.1);fill.position.set(-5,3,-4);scene.add(fill);
-const grid=new THREE.GridHelper(20,20,0x626b82,0x353c4d);grid.position.y=-.01;scene.add(grid);
+let workspaceSize=100;
+let grid=new THREE.GridHelper(workspaceSize,200,0x626b82,0x353c4d);grid.position.y=-.01;scene.add(grid);
+function setWorkspaceSize(size){
+ workspaceSize=Number(size)||100;
+ scene.remove(grid);grid.geometry.dispose();grid.material.dispose();
+ const divisions=Math.max(100,Math.min(400,Math.round(workspaceSize/5)));
+ grid=new THREE.GridHelper(workspaceSize,divisions,0x626b82,0x353c4d);
+ grid.position.y=-.01;scene.add(grid);
+ ['x','y','z'].forEach(k=>{const el=$('#pos'+k);if(el){el.min=-workspaceSize;el.max=workspaceSize}});
+ camera.far=Math.max(100000,workspaceSize*100);camera.updateProjectionMatrix();
+ controls.maxDistance=Math.max(5000,workspaceSize*30);
+ if(selected)syncTransforms();
+ toast('Рабочая область увеличена: '+workspaceSize+' × '+workspaceSize);
+}
 const raycaster=new THREE.Raycaster(),pointer=new THREE.Vector2();let gridStep=Number($('#gridDensity')?.value)||1;let textMode=false,whiteMode=false;let selected=null,objects=[],counter=0,toastTimer,paintMode=true,painting=false,lastPaint=null,lightIndex=0,gridMode=false,gridMesh=null,gridPoints=null,gridPlane=null,gridVertex=-1,gridDrag=false,gridOffset=new THREE.Vector3(),objectDragging=false,wireframeOn=false,sculptMode=false,sculpting=false,sculptType='inflate',sculptMesh=null,sculptPlane=new THREE.Plane(),sculptRadius=.35,mirrorSculpt=true,objectDragPlane=new THREE.Plane(),objectDragOffset=new THREE.Vector3();
 const undoStack=[],redoStack=[];let restoringHistory=false;
 function captureState(){return {objects:[...objects],selected,states:objects.map(o=>({o,position:o.position.clone(),quaternion:o.quaternion.clone(),scale:o.scale.clone(),visible:o.visible,geometries:(()=>{const a=[];o.traverse(n=>{if(n.isMesh&&n.geometry?.attributes?.position)a.push({mesh:n,geometry:n.geometry.clone()})});return a})()}))}}
@@ -125,6 +138,7 @@ function clearGridEdit(){if(gridPoints&&gridMesh)gridMesh.remove(gridPoints);gri
 function beginGridDrag(e){if(!gridMesh)setupGridEdit();if(!gridMesh)return false;const pos=gridMesh.geometry.attributes.position;let best=-1,bestD=26;const r=renderer.domElement.getBoundingClientRect();for(let i=0;i<pos.count;i+=gridStep){const p=new THREE.Vector3().fromBufferAttribute(pos,i);gridMesh.localToWorld(p);p.project(camera);const sx=(p.x+1)*.5*r.width+r.left,sy=(1-p.y)*.5*r.height+r.top,d=Math.hypot(sx-e.clientX,sy-e.clientY);if(d<bestD){bestD=d;best=i}}if(best<0)return false;pushHistory();gridVertex=best;const local=new THREE.Vector3().fromBufferAttribute(pos,best);const world=gridMesh.localToWorld(local.clone());const normal=camera.getWorldDirection(new THREE.Vector3());gridPlane.setFromNormalAndCoplanarPoint(normal,world);gridDrag=true;return true;}
 function moveGridVertex(e){if(!gridMesh||gridVertex<0)return;const r=renderer.domElement.getBoundingClientRect();pointer.x=((e.clientX-r.left)/r.width)*2-1;pointer.y=-((e.clientY-r.top)/r.height)*2+1;raycaster.setFromCamera(pointer,camera);const hit=new THREE.Vector3();if(!raycaster.ray.intersectPlane(gridPlane,hit))return;const local=gridMesh.worldToLocal(hit);const pos=gridMesh.geometry.attributes.position;pos.setXYZ(gridVertex,local.x,local.y,local.z);pos.needsUpdate=true;gridMesh.geometry.computeVertexNormals();gridMesh.geometry.computeBoundingSphere();if(gridPoints){const visible=[];for(let i=0;i<pos.count;i+=gridStep)visible.push(pos.getX(i),pos.getY(i),pos.getZ(i));gridPoints.geometry.setAttribute('position',new THREE.Float32BufferAttribute(visible,3))}}
 
+$('#workspaceSize').addEventListener('change',e=>setWorkspaceSize(e.target.value));
 $('#gridDensity').addEventListener('change',e=>{gridStep=Number(e.target.value)||1;if(gridMode&&selected){setupGridEdit();toast(gridStep===1?'Мелкая сетка: все вершины':gridStep===2?'Средняя сетка: через одну вершину':'Крупная сетка: редкие вершины')}});
 $('#wireframeBtn').addEventListener('click',()=>setWireframe(!wireframeOn));$('#sculptToggle').addEventListener('click',()=>{sculptMode=!sculptMode;paintMode=false;gridMode=false;clearGridEdit();transformControls.detach();$('#paintToggle').classList.remove('active');$('#gridToggle').classList.remove('active');$('#sculptToggle').classList.toggle('active',sculptMode);$('#sculptToggle').textContent=sculptMode?'✥ Скульптинг включён':'✥ Скульптинг';toast(sculptMode?'Касайся модели и веди пальцем':'Скульптинг выключен')});$('#sculptType').addEventListener('change',e=>{sculptType=e.target.value});$('#mirrorSculpt').addEventListener('change',e=>{mirrorSculpt=e.target.checked});$('#meshDensity').addEventListener('change',e=>setMeshDensity(Number(e.target.value)||0));
 $('#autoUVBtn').addEventListener('click',()=>{if(!selected){toast('Сначала выбери модель');return}let total=0,created=0;selected.traverse(m=>{if(!m.isMesh)return;total++;if(!m.geometry?.attributes?.uv&&generateAutoUV(m))created++;m.userData.paintMaps=null;m.userData.paintUnsupported=false;});makePaintable(selected);const ready=[];selected.traverse(m=>{if(m.isMesh&&m.userData.paintMaps)ready.push(m)});toast(created?'Авто UV создано для '+created+' деталей. Можно раскрашивать':'UV проверена: готово деталей '+ready.length+' из '+total);});
