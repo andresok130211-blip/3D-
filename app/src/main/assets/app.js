@@ -108,6 +108,7 @@ function addShape(type){
  const extrude=(shape,depth=.28)=>new THREE.ExtrudeGeometry(shape,{depth,bevelEnabled:true,bevelSegments:3,steps:1,bevelSize:.06,bevelThickness:.06,curveSegments:16});
  switch(type){
  case'box':geo=new THREE.BoxGeometry(1.5,1.5,1.5,8,8,8);name='Куб';break;
+ case'parallelepiped':geo=new THREE.BoxGeometry(1.9,1.25,1.1,8,6,6);name='Параллелепипед';break;
  case'roundedBox':geo=new RoundedBoxGeometry(1.5,1.5,1.5,5,.16);name='Скруглённый куб';break;
  case'sphere':geo=new THREE.SphereGeometry(.85,64,48);name='Сфера';break;
  case'hemisphere':geo=new THREE.SphereGeometry(.9,48,24,0,Math.PI*2,0,Math.PI/2);name='Полусфера';break;
