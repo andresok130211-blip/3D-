@@ -227,7 +227,19 @@ $('#duplicateBtn').addEventListener('click',()=>{if(!selected){toast('Снача
 $('#visibilityBtn').addEventListener('click',()=>{if(!selected){toast('Сначала выбери объект');return}pushHistory();selected.visible=!selected.visible;$('#visibilityBtn').textContent=selected.visible?'◉ Скрыть объект':'◎ Показать объект';toast(selected.visible?'Объект показан':'Объект скрыт')});
 
 $('#deleteBtn').addEventListener('click',()=>{if(!selected){toast('Сначала выбери объект');return}pushHistory();scene.remove(selected);objects=objects.filter(o=>o!==selected);select(null);refresh();toast('Объект удалён')});
-$('#resetView').addEventListener('click',()=>frameObject(selected||objects.at(-1)));$('#fitView').addEventListener('click',()=>frameObject(selected||objects.at(-1)));$('#fitViewFloating').addEventListener('click',()=>frameObject(selected||objects.at(-1)));$('#focusView').addEventListener('click',()=>{document.body.classList.toggle('focus-mode');const focused=document.body.classList.contains('focus-mode');$('#focusView').textContent=focused?'↙ Панели':'⛶ Большой экран';setTimeout(()=>{resize();frameObject(selected||objects.at(-1),false)},120)});$('#paintMethod').addEventListener('change',e=>toast('Способ раскраски: '+e.target.selectedOptions[0].text));
+$('#resetView').addEventListener('click',()=>frameObject(selected||objects.at(-1)));$('#fitView').addEventListener('click',()=>frameObject(selected||objects.at(-1)));$('#fitViewFloating').addEventListener('click',()=>frameObject(selected||objects.at(-1)));$('#focusView').addEventListener('click',()=>{
+ const focused=document.body.classList.toggle('focus-mode');
+ $('#focusView').textContent=focused?'↙ Панели':'⛶ Большой экран';
+ // Let CSS grid settle before measuring the canvas. Do not reframe the
+ // camera on exit: changing layout must not change the user's view.
+ requestAnimationFrame(()=>requestAnimationFrame(()=>{
+  resize();
+  controls.update();
+  renderer.setSize(Math.max(1,stage.clientWidth),Math.max(1,stage.clientHeight),false);
+  renderer.domElement.style.pointerEvents='auto';
+  renderer.render(scene,camera);
+ }));
+});$('#paintMethod').addEventListener('change',e=>toast('Способ раскраски: '+e.target.selectedOptions[0].text));
 const loader=new GLTFLoader();$('#importBtn').addEventListener('click',()=>$('#fileInput').click());$('#saveProjectBtn').addEventListener('click',saveProject);$('#undoBtn').addEventListener('click',undo);$('#redoBtn').addEventListener('click',redo);
 $('#fileInput').addEventListener('change',e=>{const f=e.target.files?.[0];if(!f)return;if(!/\.(glb|gltf|json)$/i.test(f.name)){toast('Выбери файл .glb, .gltf или .json');e.target.value='';return}if(/\.json$/i.test(f.name)){f.text().then(t=>loadProject(JSON.parse(t))).catch(err=>{console.error(err);toast('Не удалось открыть проект: '+(err.message||''))});e.target.value='';return}const u=URL.createObjectURL(f);loader.load(u,g=>{const root=g.scene;root.name=f.name.replace(/\.(glb|gltf)$/i,'');scene.add(root);makePaintable(root);pushHistory();objects.push(root);select(root);refresh();URL.revokeObjectURL(u);frameObject(root);toast('Модель загружена и вписана в окно')},undefined,err=>{console.error(err);URL.revokeObjectURL(u);toast('Не удалось открыть модель. Проверь, что файл GLB исправен.')});e.target.value=''});
 function exportScene(){if(!objects.length){toast('Сцена пустая');return}const ex=new GLTFExporter(),root=new THREE.Scene();objects.forEach(o=>root.add(o.clone(true)));ex.parse(root,result=>{if(result instanceof ArrayBuffer&&window.AndroidBridge){const bytes=new Uint8Array(result);let bin='';for(let i=0;i<bytes.length;i+=0x8000)bin+=String.fromCharCode(...bytes.subarray(i,i+0x8000));window.AndroidBridge.saveFile('3d-studio-model.glb',btoa(bin))}else{const blob=result instanceof ArrayBuffer?new Blob([result],{type:'model/gltf-binary'}):new Blob([JSON.stringify(result)],{type:'model/gltf+json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='3d-studio-model.glb';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1500);toast('Экспорт начат')}},err=>{console.error(err);toast('Ошибка экспорта')},{binary:true})}
