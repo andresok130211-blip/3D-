@@ -4,6 +4,7 @@ import { GLTFLoader } from 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/
 import { GLTFExporter } from 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/exporters/GLTFExporter.js';
 import { TransformControls } from 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/controls/TransformControls.js';
 import { mergeVertices } from 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/utils/BufferGeometryUtils.js';
+import { RoundedBoxGeometry } from 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/geometries/RoundedBoxGeometry.js';
 const $=s=>document.querySelector(s),stage=$('#stage'),scene=new THREE.Scene();scene.background=null;
 const camera=new THREE.PerspectiveCamera(45,1,.1,100000);camera.position.set(5,4,7);
 const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true});renderer.setPixelRatio(Math.min(devicePixelRatio||1,innerWidth<650?1.25:1.6));renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.15;stage.appendChild(renderer.domElement);
@@ -102,7 +103,40 @@ function placeModelText(hit){
  textMode=false;$('#textModeBtn').classList.remove('active');$('#textModeBtn').textContent='Текст на модели';
  toast('Надпись добавлена — она видна поверх модели');
 }
-function addShape(type){pushHistory();let geo,name;switch(type){case'box':geo=new THREE.BoxGeometry(1.5,1.5,1.5,8,8,8);name='Куб';break;case'sphere':geo=new THREE.SphereGeometry(.85,64,48);name='Сфера';break;case'cylinder':geo=new THREE.CylinderGeometry(.7,.7,1.6,48,12);name='Цилиндр';break;case'cone':geo=new THREE.ConeGeometry(.85,1.7,48,12);name='Конус';break;case'torus':geo=new THREE.TorusGeometry(.7,.22,24,64);name='Кольцо';break;case'torusKnot':geo=new THREE.TorusKnotGeometry(.55,.18,128,20);name='Узел';break;case'icosahedron':geo=new THREE.IcosahedronGeometry(.9,3);name='Многогранник';break;case'plane':geo=new THREE.PlaneGeometry(1.8,1.8,12,12);name='Плоскость';break;case'capsule':geo=new THREE.CapsuleGeometry(.48,.8,8,24);name='Капсула';break;case'tetrahedron':geo=new THREE.TetrahedronGeometry(.95,2);name='Тетраэдр';break;case'octahedron':geo=new THREE.OctahedronGeometry(.95,2);name='Октаэдр';break;case'dodecahedron':geo=new THREE.DodecahedronGeometry(.85,2);name='Додекаэдр';break;default:geo=new THREE.BoxGeometry(1.5,1.5,1.5,8,8,8);name='Куб'}const m=new THREE.Mesh(geo,material());m.position.set(0,objects.length*.15,0);m.name=name+' '+(++counter);m.userData.editable=true;scene.add(m);objects.push(m);select(m);refresh();toast(name+' добавлен — можно рисовать')}
+function addShape(type){
+ pushHistory();let geo,name,m;
+ const extrude=(shape,depth=.28)=>new THREE.ExtrudeGeometry(shape,{depth,bevelEnabled:true,bevelSegments:3,steps:1,bevelSize:.06,bevelThickness:.06,curveSegments:16});
+ switch(type){
+ case'box':geo=new THREE.BoxGeometry(1.5,1.5,1.5,8,8,8);name='Куб';break;
+ case'roundedBox':geo=new RoundedBoxGeometry(1.5,1.5,1.5,5,.16);name='Скруглённый куб';break;
+ case'sphere':geo=new THREE.SphereGeometry(.85,64,48);name='Сфера';break;
+ case'hemisphere':geo=new THREE.SphereGeometry(.9,48,24,0,Math.PI*2,0,Math.PI/2);name='Полусфера';break;
+ case'cylinder':geo=new THREE.CylinderGeometry(.7,.7,1.6,48,12);name='Цилиндр';break;
+ case'cone':geo=new THREE.ConeGeometry(.85,1.7,48,12);name='Конус';break;
+ case'pyramid':geo=new THREE.ConeGeometry(.95,1.6,4,1);name='Пирамида';break;
+ case'triPrism':geo=new THREE.CylinderGeometry(.9,.9,1.5,3,1);name='Треугольная призма';break;
+ case'torus':geo=new THREE.TorusGeometry(.7,.22,24,64);name='Кольцо';break;
+ case'ring':geo=new THREE.TorusGeometry(.78,.09,20,80);name='Тонкое кольцо';break;
+ case'torusKnot':geo=new THREE.TorusKnotGeometry(.55,.18,128,20);name='Узел';break;
+ case'icosahedron':geo=new THREE.IcosahedronGeometry(.9,3);name='Многогранник';break;
+ case'plane':geo=new THREE.PlaneGeometry(1.8,1.8,12,12);name='Плоскость';break;
+ case'capsule':geo=new THREE.CapsuleGeometry(.48,.8,8,24);name='Капсула';break;
+ case'tetrahedron':geo=new THREE.TetrahedronGeometry(.95,2);name='Тетраэдр';break;
+ case'octahedron':geo=new THREE.OctahedronGeometry(.95,2);name='Октаэдр';break;
+ case'dodecahedron':geo=new THREE.DodecahedronGeometry(.85,2);name='Додекаэдр';break;
+ case'disk':geo=new THREE.CircleGeometry(.9,64);name='Диск';break;
+ case'star':{const s=new THREE.Shape();for(let i=0;i<10;i++){const a=-Math.PI/2+i*Math.PI/5,r=i%2?.38:.95,x=Math.cos(a)*r,y=Math.sin(a)*r;i?s.lineTo(x,y):s.moveTo(x,y)}s.closePath();geo=extrude(s,.22);name='Звезда';break}
+ case'heart':{const s=new THREE.Shape();s.moveTo(0,-.78);s.bezierCurveTo(-1.25,-.05,-.8,1.05,0,.55);s.bezierCurveTo(.8,1.05,1.25,-.05,0,-.78);geo=extrude(s,.22);name='Сердце';break}
+ case'gear':{const s=new THREE.Shape();for(let i=0;i<48;i++){const a=i*Math.PI/24,r=i%4<2?1:.78,x=Math.cos(a)*r,y=Math.sin(a)*r;i?s.lineTo(x,y):s.moveTo(x,y)}s.closePath();const h=new THREE.Path();h.absarc(0,0,.28,0,Math.PI*2,true);s.holes.push(h);geo=extrude(s,.2);name='Шестерёнка';break}
+ case'vase':geo=new THREE.LatheGeometry([new THREE.Vector2(.15,-.85),new THREE.Vector2(.48,-.7),new THREE.Vector2(.72,-.2),new THREE.Vector2(.58,.25),new THREE.Vector2(.3,.58),new THREE.Vector2(.34,.85)],48);name='Ваза';break;
+ case'tube':{const c=new THREE.CatmullRomCurve3([new THREE.Vector3(-.8,-.5,0),new THREE.Vector3(-.4,.6,0),new THREE.Vector3(.3,.6,0),new THREE.Vector3(.8,-.5,.2)]);geo=new THREE.TubeGeometry(c,64,.14,16,false);name='Изогнутая труба';break}
+ case'spring':{const pts=[];for(let i=0;i<=160;i++){const t=i/160*Math.PI*6;pts.push(new THREE.Vector3(Math.cos(t)*.48,(i/160-.5)*1.6,Math.sin(t)*.48))}geo=new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),240,.075,10,false);name='Пружина';break}
+ case'stairs':{m=new THREE.Group();for(let i=0;i<5;i++){const h=.28*(i+1),step=new THREE.Mesh(new THREE.BoxGeometry(1.5,h,.42),material());step.position.set(0,-.7+h/2,-.82+i*.4);m.add(step)}name='Лестница';break}
+ default:geo=new THREE.BoxGeometry(1.5,1.5,1.5,8,8,8);name='Куб';
+ }
+ if(!m)m=new THREE.Mesh(geo,material());
+ m.position.set(0,objects.length*.15,0);m.name=name+' '+(++counter);m.userData.editable=true;scene.add(m);objects.push(m);select(m);refresh();toast(name+' добавлен — можно рисовать')
+}
 function select(o){selected=o;if($('#textSize')&&o?.userData?.isTextOverlay){$('#textSize').value=Math.round((o.userData.textScale||1)*100);$('#textSizeValue').textContent=$('#textSize').value+'%'}$('#emptyState').hidden=!!o;$('#properties').hidden=!o;if(o){$('#objectName').textContent=o.name||'Модель';syncTransforms();if(!gridMode){transformControls.attach(o);transformControls.setMode(transformMode)}}else transformControls.detach();clearGridEdit();refresh()}
 function setTransformMode(mode){transformMode=mode;if(gridMode){gridMode=false;$('#gridToggle').classList.remove('active');$('#gridToggle').textContent='▦ Редактировать сетку';clearGridEdit()}paintMode=false;$('#paintToggle').classList.remove('active');$('#paintToggle').textContent='✎ Включить кисть';$('#hint').textContent='ПЕРЕТАСКИВАЙ ЦВЕТНЫЕ ОСИ ДЛЯ ИЗМЕНЕНИЯ ОБЪЕКТА';document.querySelectorAll('[data-transform]').forEach(b=>b.classList.toggle('active',b.dataset.transform===mode));if(selected){transformControls.attach(selected);transformControls.setMode(mode)}toast(mode==='translate'?'Перемещение: тяни оси X, Y, Z':mode==='rotate'?'Вращение: тяни цветные дуги':'Масштаб: тяни оси или центр')}
 function syncTransforms(){if(!selected)return;['x','y','z'].forEach(k=>{const el=$('#pos'+k);if(el)el.value=selected.position[k].toFixed(2)});const s=$('#scaleAll');if(s)s.value=selected.scale.x.toFixed(2);const sv=$('#scaleValue');if(sv)sv.textContent=selected.scale.x.toFixed(2)+'×'}
@@ -115,16 +149,22 @@ renderer.domElement.addEventListener('pointerdown',e=>{if(transformControls.drag
 renderer.domElement.addEventListener('pointermove',e=>{if(gridDrag){moveGridVertex(e);return}if(sculpting){const h=hitAt(e);if(h)applySculpt(h);return}if(objectDragging){const r=renderer.domElement.getBoundingClientRect();pointer.x=((e.clientX-r.left)/r.width)*2-1;pointer.y=-((e.clientY-r.top)/r.height)*2+1;raycaster.setFromCamera(pointer,camera);const p=new THREE.Vector3();if(selected&&raycaster.ray.intersectPlane(objectDragPlane,p)){selected.position.copy(p.add(objectDragOffset));syncTransforms()}return}if(!painting)return;const h=hitAt(e,true);if(h)paintHit(h,false);else lastPaint=null});
 function stopPaint(){painting=false;lastPaint=null;gridDrag=false;objectDragging=false;sculpting=false;controls.enabled=true}renderer.domElement.addEventListener('pointerup',stopPaint);renderer.domElement.addEventListener('pointercancel',stopPaint);renderer.domElement.addEventListener('lostpointercapture',stopPaint);
 $('#whiteModelBtn').addEventListener('click',()=>setModelWhite(!whiteMode));
-// Material editor: non-destructive per-mesh material parameters and presets.
-function eachSelectedMaterial(fn){if(!selected){toast('Сначала выбери модель');return false}let n=0;selected.traverse(o=>{if(!o.isMesh)return;const arr=Array.isArray(o.material)?o.material:[o.material];arr.forEach((m,i)=>{if(!m)return;const next=fn(m,o,i)||m;if(Array.isArray(o.material))o.material[i]=next;else o.material=next;n++})});return n>0}
-function applyMaterialSettings(){const color=$('#materialColor').value,rough=Number($('#roughness').value),metal=Number($('#metalness').value),opacity=Number($('#materialOpacity').value)/100,wire=$('#materialWireframe').checked;const ok=eachSelectedMaterial(m=>{if(!m.isMeshStandardMaterial&&!m.isMeshPhysicalMaterial){const n=new THREE.MeshStandardMaterial();if(m.color)n.color.copy(m.color);m=n}m.color.set(color);m.roughness=rough;m.metalness=metal;m.transparent=opacity<1;m.opacity=opacity;m.depthWrite=opacity>=1;m.wireframe=wire;m.needsUpdate=true;return m});if(ok)toast('Материал применён к выбранной модели')}
-const materialPresets={plastic:{color:'#4f8cff',rough:.28,metal:.05,opacity:100},metal:{color:'#c5ced8',rough:.18,metal:1,opacity:100},matte:{color:'#d7d7d7',rough:.92,metal:0,opacity:100},glass:{color:'#b9eaff',rough:.06,metal:0,opacity:32},wood:{color:'#9b6337',rough:.78,metal:0,opacity:100},rubber:{color:'#292b30',rough:1,metal:0,opacity:100},gold:{color:'#ffd15a',rough:.2,metal:1,opacity:100}};
-$('#materialPreset').addEventListener('change',e=>{const p=materialPresets[e.target.value];if(!p)return;$('#materialColor').value=p.color;$('#roughness').value=p.rough;$('#metalness').value=p.metal;$('#materialOpacity').value=p.opacity;syncMaterialLabels();applyMaterialSettings()});
-function syncMaterialLabels(){$('#roughnessValue').textContent=Number($('#roughness').value).toFixed(2);$('#metalnessValue').textContent=Number($('#metalness').value).toFixed(2);$('#opacityValue').textContent=$('#materialOpacity').value+'%'}
-['materialColor','roughness','metalness','materialOpacity','materialWireframe'].forEach(id=>$('#'+id).addEventListener('input',()=>{syncMaterialLabels();$('#materialPreset').value='custom'}));
-$('#applyMaterial').addEventListener('click',applyMaterialSettings);
-$('#materialColor').addEventListener('change',applyMaterialSettings);
-['roughness','metalness','materialOpacity','materialWireframe'].forEach(id=>$('#'+id).addEventListener('change',applyMaterialSettings));
+// Material editor: live preview and reusable physical material presets.
+function eachSelectedMaterial(fn){if(!selected){toast('Сначала выбери модель');return false}let n=0;selected.traverse(o=>{if(!o.isMesh)return;const arr=Array.isArray(o.material)?o.material:[o.material];arr.forEach((m,i)=>{if(!m)return;const next=fn(m,o,i)||m;if(Array.isArray(o.material))o.material[i]=next;else o.material=next;n++})});if(!n)toast('В выбранном объекте нет поверхности для материала');return n>0}
+function applyMaterialSettings(showToast=true){
+ const color=$('#materialColor').value,rough=Number($('#roughness').value),metal=Number($('#metalness').value),opacity=Number($('#materialOpacity').value)/100,wire=$('#materialWireframe').checked;
+ const emissive=$('#emissiveColor').value,glow=Number($('#emissiveIntensity').value),coat=Number($('#clearcoat').value),trans=Number($('#transmission').value);
+ const ok=eachSelectedMaterial(m=>{const p=m.isMeshPhysicalMaterial?m:new THREE.MeshPhysicalMaterial().copy(m);p.color.set(color);p.roughness=rough;p.metalness=metal;p.transparent=opacity<1||trans>0;p.opacity=opacity;p.depthWrite=opacity>=1&&trans===0;p.wireframe=wire;p.emissive.set(emissive);p.emissiveIntensity=glow;p.clearcoat=coat;p.transmission=trans;p.thickness=trans>0?.6:0;p.needsUpdate=true;return p});
+ if(ok&&showToast)toast('Настройки материала применены');
+}
+const materialPresets={plastic:{color:'#4f8cff',rough:.28,metal:.05,opacity:100,emissive:'#000000',glow:0,coat:.35,trans:0},metal:{color:'#c5ced8',rough:.18,metal:1,opacity:100,emissive:'#000000',glow:0,coat:.15,trans:0},matte:{color:'#d7d7d7',rough:.92,metal:0,opacity:100,emissive:'#000000',glow:0,coat:0,trans:0},glass:{color:'#b9eaff',rough:.06,metal:0,opacity:100,emissive:'#000000',glow:0,coat:.8,trans:.92},wood:{color:'#9b6337',rough:.78,metal:0,opacity:100,emissive:'#000000',glow:0,coat:0,trans:0},rubber:{color:'#292b30',rough:1,metal:0,opacity:100,emissive:'#000000',glow:0,coat:0,trans:0},gold:{color:'#ffd15a',rough:.2,metal:1,opacity:100,emissive:'#000000',glow:0,coat:.6,trans:0},glow:{color:'#ffffff',rough:.35,metal:0,opacity:100,emissive:'#42dfff',glow:2.2,coat:.15,trans:0}};
+function syncMaterialLabels(){$('#roughnessValue').textContent=Number($('#roughness').value).toFixed(2);$('#metalnessValue').textContent=Number($('#metalness').value).toFixed(2);$('#opacityValue').textContent=$('#materialOpacity').value+'%';$('#emissiveIntensityValue').textContent=Number($('#emissiveIntensity').value).toFixed(1);$('#clearcoatValue').textContent=Number($('#clearcoat').value).toFixed(2);$('#transmissionValue').textContent=Math.round(Number($('#transmission').value)*100)+'%'}
+function readMaterialControls(){const p={color:$('#materialColor').value,rough:Number($('#roughness').value),metal:Number($('#metalness').value),opacity:Number($('#materialOpacity').value),emissive:$('#emissiveColor').value,glow:Number($('#emissiveIntensity').value),coat:Number($('#clearcoat').value),trans:Number($('#transmission').value)};return p}
+function updateMaterialLive(){syncMaterialLabels();$('#materialPreset').value='custom';if(selected)applyMaterialSettings(false)}
+$('#materialPreset').addEventListener('change',e=>{const p=materialPresets[e.target.value];if(!p)return;$('#materialColor').value=p.color;$('#roughness').value=p.rough;$('#metalness').value=p.metal;$('#materialOpacity').value=p.opacity;$('#emissiveColor').value=p.emissive;$('#emissiveIntensity').value=p.glow;$('#clearcoat').value=p.coat;$('#transmission').value=p.trans;syncMaterialLabels();applyMaterialSettings()});
+['materialColor','roughness','metalness','materialOpacity','materialWireframe','emissiveColor','emissiveIntensity','clearcoat','transmission'].forEach(id=>$('#'+id).addEventListener('input',updateMaterialLive));
+$('#applyMaterial').addEventListener('click',()=>applyMaterialSettings());
+syncMaterialLabels();
 
 $('#textSize').addEventListener('input',e=>{const value=Number(e.target.value)||100;$('#textSizeValue').textContent=value+'%';if(selected?.userData?.isTextOverlay&&selected.userData.baseTextScale){const k=value/100;selected.userData.textScale=k;selected.scale.set(selected.userData.baseTextScale.x*k,selected.userData.baseTextScale.y*k,1)}});$('#textModeBtn').addEventListener('click',()=>{textMode=!textMode;paintMode=false;$('#paintToggle').classList.remove('active');$('#paintToggle').textContent='✎ Включить кисть';$('#textModeBtn').classList.toggle('active',textMode);$('#hint').textContent=textMode?'КОСНИСЬ МОДЕЛИ, ЧТОБЫ РАЗМЕСТИТЬ НАДПИСЬ':'РЕЖИМ ТЕКСТА ВЫКЛЮЧЕН';toast(textMode?'Режим надписей: коснись поверхности':'Режим надписей выключен')});$('#paintToggle').addEventListener('click',()=>{textMode=false;$('#textModeBtn').classList.remove('active');paintMode=!paintMode;$('#paintToggle').classList.toggle('active',paintMode);$('#paintToggle').textContent=paintMode?'✎ Кисть включена':'✎ Включить кисть';$('#hint').textContent=paintMode?'РИСУЙ ПРЯМО СЕЙЧАС · ДЖОЙСТИК ПОВОРАЧИВАЕТ ВИД':'ПОВОРАЧИВАЙ МОДЕЛЬ ИЛИ ВКЛЮЧИ КИСТЬ';toast(paintMode?'Режим рисования включён':'Режим рисования выключен')});
 $('#brushSize').addEventListener('input',e=>$('#brushValue').textContent=e.target.value+' px');
