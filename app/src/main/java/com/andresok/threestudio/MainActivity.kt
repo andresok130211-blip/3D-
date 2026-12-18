@@ -39,7 +39,7 @@ class MainActivity : Activity() {
         web.settings.domStorageEnabled = true
         web.settings.allowFileAccess = false
         web.settings.allowContentAccess = true
-        web.settings.cacheMode = WebSettings.LOAD_NO_CACHE
+        web.settings.cacheMode = WebSettings.LOAD_DEFAULT
         web.webChromeClient = object : WebChromeClient() {
             override fun onShowFileChooser(view: WebView?, callback: ValueCallback<Array<Uri>>?, params: FileChooserParams?): Boolean {
                 fileCallback?.onReceiveValue(null)
@@ -78,7 +78,6 @@ class MainActivity : Activity() {
         }
         web.addJavascriptInterface(DownloadBridge(), "AndroidBridge")
         setContentView(web)
-        web.clearCache(true)
         web.loadUrl("https://appassets.androidplatform.net/app/index.html")
     }
 
@@ -159,7 +158,6 @@ class MainActivity : Activity() {
                         File(temp, name).copyTo(File(appFolder, name), overwrite = true)
                     }
                     mainHandler.post {
-                        web.clearCache(true)
                         web.evaluateJavascript("window.onUpdateResult(true,'Обновление установлено: $remoteVersion')", null)
                         web.postDelayed({ web.reload() }, 500)
                     }

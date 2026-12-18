@@ -67,6 +67,9 @@ $('#homeNewProject').addEventListener('click',newProject);$('#emptyNewProject').
 $('#saveSettings').addEventListener('click',()=>{const s={workspace:$('#defaultWorkspace').value,sphere:$('#startWithSphere').checked,autosave:$('#autoSaveLocal').checked};localStorage.setItem('3dstudio.settings',JSON.stringify(s));toast('Настройки сохранены')});
 try{const s=JSON.parse(localStorage.getItem('3dstudio.settings')||'{}');if(s.workspace)$('#defaultWorkspace').value=s.workspace;if(s.sphere!==undefined)$('#startWithSphere').checked=s.sphere;if(s.autosave!==undefined)$('#autoSaveLocal').checked=s.autosave;$('#workspaceSize').value=$('#defaultWorkspace').value;setWorkspaceSize($('#defaultWorkspace').value)}catch(e){}
 refreshSavedProjects();showHomeTab('projects');
+// Always start with the regular editor layout; focus mode is temporary only.
+document.body.classList.remove('focus-mode');
+$('#focusView').textContent='⛶ Большой экран';
 
 function subdivideGeometry(source,levels=1){
  let geom=source.index?source.toNonIndexed():source.clone();
