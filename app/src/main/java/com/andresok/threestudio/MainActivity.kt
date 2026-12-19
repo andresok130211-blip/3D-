@@ -11,6 +11,15 @@ import android.content.Intent
 import android.net.Uri
 import android.webkit.JavascriptInterface
 import android.util.Base64
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+import java.net.URI
+import javax.net.ssl.HttpsURLConnection
 import android.content.ContentValues
 import android.provider.MediaStore
 import android.os.Handler
@@ -110,7 +119,113 @@ class MainActivity : Activity() {
         prefs.edit().putInt("bundled_assets_version", BuildConfig.VERSION_CODE).apply()
     }
 
+
+    private val aiPrefs by lazy { getSharedPreferences("3d_studio_ai", MODE_PRIVATE) }
+    private val aiAlias = "3d_studio_user_api_key"
+
+    private fun getAiSecretKey(): SecretKey {
+        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        val existing = store.getKey(aiAlias, null) as? SecretKey
+        if (existing != null) return existing
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        generator.init(KeyGenParameterSpec.Builder(aiAlias,
+            KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setRandomizedEncryptionRequired(true).build())
+        return generator.generateKey()
+    }
+
+    private fun encryptAiKey(value: String): String {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, getAiSecretKey())
+        return Base64.encodeToString(cipher.iv + cipher.doFinal(value.toByteArray(Charsets.UTF_8)), Base64.NO_WRAP)
+    }
+
+    private fun decryptAiKey(): String {
+        val packed = Base64.decode(aiPrefs.getString("key_enc", "") ?: "", Base64.NO_WRAP)
+        require(packed.size > 12) { "API-ключ не сохранён" }
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, getAiSecretKey(), GCMParameterSpec(128, packed.copyOfRange(0, 12)))
+        return String(cipher.doFinal(packed.copyOfRange(12, packed.size)), Charsets.UTF_8)
+    }
+
+    private fun sendAiRequest(endpointInput: String, model: String, instruction: String, prompt: String): String {
+        require(endpointInput.length <= 500 && model.length <= 120) { "Слишком длинный адрес или название модели" }
+        require(prompt.length in 1..3000) { "Запрос должен содержать от 1 до 3000 символов" }
+        require(instruction.length <= 5000) { "Инструкция слишком длинная" }
+        val uri = URI(endpointInput)
+        require(uri.scheme == "https" && !uri.host.isNullOrBlank() && uri.userInfo == null) {
+            "Разрешены только HTTPS API URL без логина и пароля"
+        }
+        val host = uri.host.lowercase()
+        require(host != "localhost" && host != "127.0.0.1" && host != "::1" &&
+            !host.endsWith(".local") && !host.startsWith("10.") &&
+            !host.startsWith("192.168.") && !host.startsWith("169.254.") &&
+            !host.matches(Regex("172\\.(1[6-9]|2[0-9]|3[01])\\..*"))) {
+            "Локальные и приватные адреса API запрещены"
+        }
+        val endpoint = if (uri.path.endsWith("/chat/completions")) endpointInput
+            else endpointInput.trimEnd('/') + "/v1/chat/completions"
+        val key = decryptAiKey()
+        val messages = org.json.JSONArray()
+            .put(JSONObject().put("role", "system").put("content", instruction))
+            .put(JSONObject().put("role", "user").put("content", prompt))
+        val body = JSONObject().put("model", model).put("temperature", 0.2)
+            .put("max_tokens", 1400).put("messages", messages)
+        val connection = URL(endpoint).openConnection() as HttpsURLConnection
+        connection.requestMethod = "POST"
+        connection.connectTimeout = 20000
+        connection.readTimeout = 60000
+        connection.doOutput = true
+        connection.setRequestProperty("Authorization", "Bearer $key")
+        connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+        connection.setRequestProperty("Accept", "application/json")
+        return try {
+            connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+            val code = connection.responseCode
+            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+            val response = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
+            if (code !in 200..299) {
+                val detail = try { JSONObject(response).optJSONObject("error")?.optString("message") } catch (_: Exception) { null }
+                throw IllegalStateException("API вернул HTTP $code" + if (!detail.isNullOrBlank()) ": $detail" else "")
+            }
+            val content = JSONObject(response).optJSONArray("choices")
+                ?.optJSONObject(0)?.optJSONObject("message")?.optString("content")
+            require(!content.isNullOrBlank()) { "В ответе API нет текста. Проверь модель и формат API." }
+            content
+        } finally { connection.disconnect() }
+    }
+
     inner class DownloadBridge {
+        @JavascriptInterface
+        fun hasAiKey(): Boolean = !aiPrefs.getString("key_enc", "").isNullOrBlank()
+
+        @JavascriptInterface
+        fun saveAiKey(value: String): Boolean = try {
+            require(value.length in 8..500)
+            aiPrefs.edit().putString("key_enc", encryptAiKey(value)).commit()
+        } catch (_: Exception) { false }
+
+        @JavascriptInterface
+        fun clearAiKey(): Boolean = try {
+            aiPrefs.edit().remove("key_enc").commit()
+            true
+        } catch (_: Exception) { false }
+
+        @JavascriptInterface
+        fun askAi(endpoint: String, model: String, instruction: String, prompt: String) {
+            Thread {
+                try {
+                    val answer = sendAiRequest(endpoint, model, instruction, prompt)
+                    mainHandler.post { web.evaluateJavascript("window.onAiResponse(true, ${JSONObject.quote(answer)})", null) }
+                } catch (e: Exception) {
+                    val message = (e.message ?: "Не удалось связаться с API").take(500)
+                    mainHandler.post { web.evaluateJavascript("window.onAiResponse(false, ${JSONObject.quote(message)})", null) }
+                }
+            }.start()
+        }
+
         @JavascriptInterface
         fun saveFile(name: String, base64: String) {
             Thread {
