@@ -63,7 +63,7 @@ class MainActivity : Activity() {
                         "application/json",
                         "*/*"
                     ))
-                    putExtra(Intent.EXTRA_ALLOW_MULTIPLE, false)
+                    putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
                 }
                 try {
                     startActivityForResult(intent, 41)
@@ -150,7 +150,7 @@ class MainActivity : Activity() {
         return String(cipher.doFinal(packed.copyOfRange(12, packed.size)), Charsets.UTF_8)
     }
 
-    private fun sendAiRequest(endpointInput: String, model: String, instruction: String, prompt: String): String {
+    private fun sendAiRequest(endpointInput: String, model: String, instruction: String, prompt: String, imagesJson: String): String {
         require(endpointInput.length <= 500 && model.length <= 120) { "Слишком длинный адрес или название модели" }
         require(prompt.length in 1..3000) { "Запрос должен содержать от 1 до 3000 символов" }
         require(instruction.length <= 5000) { "Инструкция слишком длинная" }
@@ -168,9 +168,21 @@ class MainActivity : Activity() {
         val endpoint = if (uri.path.endsWith("/chat/completions")) endpointInput
             else endpointInput.trimEnd('/') + "/v1/chat/completions"
         val key = decryptAiKey()
+        val images = org.json.JSONArray(imagesJson)
+        require(images.length() <= 4) { "Можно отправить не более 4 фотографий" }
+        val userContent = org.json.JSONArray()
+            .put(JSONObject().put("type", "text").put("text", prompt))
+        for (i in 0 until images.length()) {
+            val dataUrl = images.optString(i)
+            require(dataUrl.startsWith("data:image/jpeg;base64,") && dataUrl.length <= 2_500_000) {
+                "Фотография слишком большая или имеет неподдерживаемый формат"
+            }
+            userContent.put(JSONObject().put("type", "image_url")
+                .put("image_url", JSONObject().put("url", dataUrl).put("detail", "high")))
+        }
         val messages = org.json.JSONArray()
             .put(JSONObject().put("role", "system").put("content", instruction))
-            .put(JSONObject().put("role", "user").put("content", prompt))
+            .put(JSONObject().put("role", "user").put("content", userContent))
         val body = JSONObject().put("model", model).put("temperature", 0.2)
             .put("max_tokens", 1400).put("messages", messages)
         val connection = URL(endpoint).openConnection() as HttpsURLConnection
@@ -214,10 +226,10 @@ class MainActivity : Activity() {
         } catch (_: Exception) { false }
 
         @JavascriptInterface
-        fun askAi(endpoint: String, model: String, instruction: String, prompt: String) {
+        fun askAi(endpoint: String, model: String, instruction: String, prompt: String, imagesJson: String) {
             Thread {
                 try {
-                    val answer = sendAiRequest(endpoint, model, instruction, prompt)
+                    val answer = sendAiRequest(endpoint, model, instruction, prompt, imagesJson)
                     mainHandler.post { web.evaluateJavascript("window.onAiResponse(true, ${JSONObject.quote(answer)})", null) }
                 } catch (e: Exception) {
                     val message = (e.message ?: "Не удалось связаться с API").take(500)
@@ -300,8 +312,12 @@ class MainActivity : Activity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == 41) {
-            val uri = data?.data ?: data?.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
-            val result = if (resultCode == RESULT_OK && uri != null) arrayOf(uri) else null
+            val uris = if (resultCode != RESULT_OK) null else {
+                val clips = data?.clipData
+                if (clips != null) Array(minOf(clips.itemCount, 4)) { clips.getItemAt(it).uri }
+                else data?.data?.let { arrayOf(it) }
+            }
+            val result = uris
             fileCallback?.onReceiveValue(result)
             fileCallback = null
         }
