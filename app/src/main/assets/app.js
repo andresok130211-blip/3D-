@@ -7,7 +7,7 @@ import { mergeVertices } from 'https://cdn.jsdelivr.net/npm/three@0.170.0/exampl
 import { RoundedBoxGeometry } from 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/geometries/RoundedBoxGeometry.js';
 const $=s=>document.querySelector(s),stage=$('#stage'),scene=new THREE.Scene();scene.background=null;
 const camera=new THREE.PerspectiveCamera(45,1,.1,100000);camera.position.set(5,4,7);
-const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true});renderer.setPixelRatio(Math.min(devicePixelRatio||1,innerWidth<650?1.25:1.6));renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.15;stage.appendChild(renderer.domElement);
+const renderer=new THREE.WebGLRenderer({antialias:innerWidth>=650,alpha:true,preserveDrawingBuffer:false});renderer.setPixelRatio(Math.min(devicePixelRatio||1,innerWidth<650?1:1.35));renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.15;stage.appendChild(renderer.domElement);
 const controls=new OrbitControls(camera,renderer.domElement);controls.enableDamping=true;controls.target.set(0,.5,0);const transformControls=new TransformControls(camera,renderer.domElement);scene.add(transformControls.getHelper());let transformMode='translate';transformControls.addEventListener('dragging-changed',e=>{controls.enabled=!e.value});transformControls.addEventListener('mouseDown',pushHistory);
 const hemi=new THREE.HemisphereLight(0xffffff,0x536078,1.8);scene.add(hemi);
 const key=new THREE.DirectionalLight(0xffffff,2.3);key.position.set(5,8,5);scene.add(key);
@@ -227,7 +227,34 @@ $('#visibilityBtn').addEventListener('click',()=>{if(!selected){toast('Снач�
 $('#deleteBtn').addEventListener('click',()=>{if(!selected){toast('Сначала выбери объект');return}pushHistory();scene.remove(selected);objects=objects.filter(o=>o!==selected);select(null);refresh();toast('Объект удалён')});
 $('#resetView').addEventListener('click',()=>frameObject(selected||objects.at(-1)));$('#fitView').addEventListener('click',()=>frameObject(selected||objects.at(-1)));$('#fitViewFloating').addEventListener('click',()=>frameObject(selected||objects.at(-1)));$('#focusView').addEventListener('click',()=>{document.body.classList.toggle('focus-mode');const focused=document.body.classList.contains('focus-mode');$('#focusView').textContent=focused?'↙ Панели':'⛶ Большой экран';setTimeout(()=>{resize();frameObject(selected||objects.at(-1),false)},120)});$('#paintMethod').addEventListener('change',e=>toast('Способ раскраски: '+e.target.selectedOptions[0].text));
 const loader=new GLTFLoader();$('#importBtn').addEventListener('click',()=>$('#fileInput').click());$('#saveProjectBtn').addEventListener('click',saveProject);$('#undoBtn').addEventListener('click',undo);$('#redoBtn').addEventListener('click',redo);
-$('#fileInput').addEventListener('change',e=>{const f=e.target.files?.[0];if(!f)return;if(!/\.(glb|gltf|json)$/i.test(f.name)){toast('Выбери файл .glb, .gltf или .json');e.target.value='';return}if(/\.json$/i.test(f.name)){f.text().then(t=>loadProject(JSON.parse(t))).catch(err=>{console.error(err);toast('Не удалось открыть проект: '+(err.message||''))});e.target.value='';return}const u=URL.createObjectURL(f);loader.load(u,g=>{const root=g.scene;root.name=f.name.replace(/\.(glb|gltf)$/i,'');scene.add(root);makePaintable(root);pushHistory();objects.push(root);select(root);refresh();URL.revokeObjectURL(u);frameObject(root);toast('Модель загружена и вписана в окно')},undefined,err=>{console.error(err);URL.revokeObjectURL(u);toast('Не удалось открыть модель. Проверь, что файл GLB исправен.')});e.target.value=''});
+let modelImportBusy=false;
+$('#fileInput').addEventListener('change',e=>{
+ const f=e.target.files?.[0];if(!f)return;
+ if(modelImportBusy){toast('Дождись завершения предыдущей загрузки');e.target.value='';return}
+ if(!/\.(glb|gltf|json)$/i.test(f.name)){toast('Выбери файл .glb, .gltf или .json');e.target.value='';return}
+ if(/\.json$/i.test(f.name)){f.text().then(t=>loadProject(JSON.parse(t))).catch(err=>{console.error(err);toast('Не удалось открыть проект: '+(err.message||''))});e.target.value='';return}
+ if(f.size>300*1024*1024){toast('Файл больше 300 МБ. На телефоне он может не поместиться в память.');e.target.value='';return}
+ modelImportBusy=true;$('#importBtn').disabled=true;
+ toast(f.size>100*1024*1024?'Тяжёлая модель: загружаю, не закрывай приложение…':'Загружаю модель…');
+ const u=URL.createObjectURL(f);
+ loader.load(u,g=>{
+  try{
+   const root=g.scene;root.name=f.name.replace(/\.(glb|gltf)$/i,'');
+   let meshes=0,vertices=0,textures=0;
+   root.traverse(n=>{if(n.isMesh){meshes++;vertices+=n.geometry?.attributes?.position?.count||0;const mats=Array.isArray(n.material)?n.material:[n.material];mats.forEach(m=>{if(m?.map)textures++})}});
+   pushHistory();scene.add(root);objects.push(root);select(root);refresh();frameObject(root);
+   const mb=(f.size/1048576).toFixed(1);
+   toast('Модель загружена · '+mb+' МБ · '+meshes+' деталей. Кисть подготовит текстуры при первом касании.');
+  }catch(err){console.error(err);toast('Модель загружена не полностью: '+(err.message||'ошибка обработки'))}
+  finally{URL.revokeObjectURL(u);modelImportBusy=false;$('#importBtn').disabled=false}
+ },xhr=>{
+  if(xhr.lengthComputable){const pct=Math.round(xhr.loaded/xhr.total*100);if(pct%10===0)toast('Загрузка модели: '+pct+'%')}
+ },err=>{
+  console.error(err);URL.revokeObjectURL(u);modelImportBusy=false;$('#importBtn').disabled=false;
+  toast('Не удалось загрузить модель. Возможно, не хватает памяти телефона.');
+ });
+ e.target.value='';
+});
 function exportScene(){if(!objects.length){toast('Сцена пустая');return}const ex=new GLTFExporter(),root=new THREE.Scene();objects.forEach(o=>root.add(o.clone(true)));ex.parse(root,result=>{if(result instanceof ArrayBuffer&&window.AndroidBridge){const bytes=new Uint8Array(result);let bin='';for(let i=0;i<bytes.length;i+=0x8000)bin+=String.fromCharCode(...bytes.subarray(i,i+0x8000));window.AndroidBridge.saveFile('3d-studio-model.glb',btoa(bin))}else{const blob=result instanceof ArrayBuffer?new Blob([result],{type:'model/gltf-binary'}):new Blob([JSON.stringify(result)],{type:'model/gltf+json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='3d-studio-model.glb';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1500);toast('Экспорт начат')}},err=>{console.error(err);toast('Ошибка экспорта')},{binary:true})}
 $('#exportBtn').addEventListener('click',exportScene);$('#updateBtn').addEventListener('click',()=>window.AndroidBridge?window.AndroidBridge.checkForUpdates():toast('Обновление доступно в приложении'));
 window.exportFinished=ok=>toast(ok?'Файл сохранён в Загрузки':'Ошибка сохранения');window.onUpdateResult=(ok,m)=>toast(m);
